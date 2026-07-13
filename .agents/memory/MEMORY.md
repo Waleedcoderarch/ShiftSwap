@@ -1,0 +1,3 @@
+- [CSS @import order](css-import-order.md) — Google Fonts @import must be the very first line in index.css, before tailwindcss/tw-animate-css imports
+- [replit-auth-web ImportMeta](replit-auth-lib-vite-types.md) — lib/replit-auth-web needs a local vite-env.d.ts shim for import.meta.env since vite/client types aren't available in composite libs
+- [Design subagent customFetch](design-subagent-customfetch.md) — Design subagent sometimes imports customFetch from @workspace/api-client-react/src/custom-fetch (invalid path); always scan for this after the subagent completes and replace with proper hooks

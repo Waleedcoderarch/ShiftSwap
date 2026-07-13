@@ -1,22 +1,33 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: ShiftSwap API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: Auth
+    description: Browser authentication endpoints.
+  - name: Workplaces
+    description: Workplace management
+  - name: Shifts
+    description: Shift management
+  - name: SwapRequests
+    description: Shift swap request management
+  - name: Notifications
+    description: In-app notifications
+  - name: Dashboard
+    description: Summary and activity endpoints
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,7 +35,692 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/user:
+    get:
+      tags: [Auth]
+      operationId: getCurrentAuthUser
+      summary: Get the currently authenticated user
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '200':
+          description: Auth status resolved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserEnvelope'
+
+  /login:
+    get:
+      tags: [Auth]
+      operationId: beginBrowserLogin
+      summary: Start the browser OIDC login flow
+      parameters:
+        - name: returnTo
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to the OIDC authorization endpoint.
+
+  /callback:
+    get:
+      tags: [Auth]
+      operationId: handleBrowserLoginCallback
+      summary: Complete the browser OIDC login flow
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: iss
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to returnTo path on success.
+
+  /logout:
+    get:
+      tags: [Auth]
+      operationId: logoutBrowserSession
+      summary: Clear the session and begin OIDC logout
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '302':
+          description: Redirect to the OIDC provider logout URL.
+
+  /mobile-auth/token-exchange:
+    post:
+      tags: [Auth]
+      operationId: exchangeMobileAuthorizationCode
+      summary: Exchange a mobile OIDC code for a session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileTokenExchangeRequest'
+      responses:
+        '200':
+          description: Session created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileTokenExchangeSuccess'
+        '400':
+          description: Missing or invalid required fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /mobile-auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logoutMobileSession
+      summary: Delete a mobile session token
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+      responses:
+        '200':
+          description: Logout processed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutSuccess'
+
+  /workplaces:
+    get:
+      tags: [Workplaces]
+      operationId: listWorkplaces
+      summary: List workplaces the current user belongs to
+      responses:
+        "200":
+          description: List of workplaces
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Workplace"
+    post:
+      tags: [Workplaces]
+      operationId: createWorkplace
+      summary: Create a new workplace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkplaceInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workplace"
+
+  /workplaces/{workplaceId}:
+    get:
+      tags: [Workplaces]
+      operationId: getWorkplace
+      summary: Get a workplace by ID
+      parameters:
+        - name: workplaceId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Workplace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workplace"
+        "404":
+          description: Not found
+    patch:
+      tags: [Workplaces]
+      operationId: updateWorkplace
+      summary: Update a workplace
+      parameters:
+        - name: workplaceId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkplaceUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workplace"
+
+  /workplaces/{workplaceId}/members:
+    get:
+      tags: [Workplaces]
+      operationId: listWorkplaceMembers
+      summary: List all members of a workplace
+      parameters:
+        - name: workplaceId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of members
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkplaceMember"
+
+  /workplaces/{workplaceId}/invite:
+    post:
+      tags: [Workplaces]
+      operationId: generateInviteCode
+      summary: Generate or refresh invite code for a workplace
+      parameters:
+        - name: workplaceId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Invite code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteCode"
+
+  /workplaces/join:
+    post:
+      tags: [Workplaces]
+      operationId: joinWorkplace
+      summary: Join a workplace using an invite code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinWorkplaceInput"
+      responses:
+        "200":
+          description: Joined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkplaceMember"
+        "400":
+          description: Invalid code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /workplaces/{workplaceId}/members/{memberId}:
+    patch:
+      tags: [Workplaces]
+      operationId: updateMemberRole
+      summary: Update a member's role
+      parameters:
+        - name: workplaceId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberRoleUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkplaceMember"
+    delete:
+      tags: [Workplaces]
+      operationId: removeMember
+      summary: Remove a member from a workplace
+      parameters:
+        - name: workplaceId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removed
+
+  /workplaces/{workplaceId}/schedule:
+    get:
+      tags: [Dashboard]
+      operationId: getTeamSchedule
+      summary: Get full team schedule for a workplace (grouped by member)
+      parameters:
+        - name: workplaceId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Team schedule
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MemberSchedule"
+
+  /workplaces/{workplaceId}/activity:
+    get:
+      tags: [Dashboard]
+      operationId: getWorkplaceActivity
+      summary: Get recent swap activity feed for a workplace
+      parameters:
+        - name: workplaceId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Activity feed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+
+  /shifts:
+    get:
+      tags: [Shifts]
+      operationId: listShifts
+      summary: List shifts for the current user in a workplace
+      parameters:
+        - name: workplaceId
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: weekStart
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: List of shifts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Shift"
+    post:
+      tags: [Shifts]
+      operationId: createShift
+      summary: Create a shift (manager only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShiftInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shift"
+
+  /shifts/open:
+    get:
+      tags: [Shifts]
+      operationId: listOpenShifts
+      summary: List open shifts available to claim in a workplace
+      parameters:
+        - name: workplaceId
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Open shifts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Shift"
+
+  /shifts/{shiftId}:
+    get:
+      tags: [Shifts]
+      operationId: getShift
+      summary: Get a shift by ID
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Shift
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shift"
+        "404":
+          description: Not found
+    patch:
+      tags: [Shifts]
+      operationId: updateShift
+      summary: Update a shift
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShiftUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shift"
+    delete:
+      tags: [Shifts]
+      operationId: deleteShift
+      summary: Delete a shift
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /swap-requests:
+    get:
+      tags: [SwapRequests]
+      operationId: listSwapRequests
+      summary: List swap requests for a workplace
+      parameters:
+        - name: workplaceId
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, denied, cancelled]
+      responses:
+        "200":
+          description: List of swap requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SwapRequest"
+    post:
+      tags: [SwapRequests]
+      operationId: createSwapRequest
+      summary: Create a swap or drop request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwapRequestInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwapRequest"
+
+  /swap-requests/{requestId}:
+    get:
+      tags: [SwapRequests]
+      operationId: getSwapRequest
+      summary: Get a swap request by ID
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Swap request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwapRequest"
+        "404":
+          description: Not found
+
+  /swap-requests/{requestId}/claim:
+    post:
+      tags: [SwapRequests]
+      operationId: claimSwapRequest
+      summary: Claim an open swap request (worker picks up the shift)
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Claimed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwapRequest"
+
+  /swap-requests/{requestId}/approve:
+    post:
+      tags: [SwapRequests]
+      operationId: approveSwapRequest
+      summary: Approve a swap request (manager only)
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwapRequest"
+
+  /swap-requests/{requestId}/deny:
+    post:
+      tags: [SwapRequests]
+      operationId: denySwapRequest
+      summary: Deny a swap request (manager only)
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwapRequest"
+
+  /swap-requests/{requestId}/cancel:
+    post:
+      tags: [SwapRequests]
+      operationId: cancelSwapRequest
+      summary: Cancel your own swap request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwapRequest"
+
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboard
+      summary: Get dashboard summary for the current user in a workplace
+      parameters:
+        - name: workplaceId
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: List notifications for the current user
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notification"
+
+  /notifications/{notificationId}/read:
+    post:
+      tags: [Notifications]
+      operationId: markNotificationRead
+      summary: Mark a notification as read
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Marked as read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notification"
+
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      operationId: markAllNotificationsRead
+      summary: Mark all notifications as read
+      responses:
+        "200":
+          description: All marked as read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutSuccess"
+
 components:
+  parameters:
+    AuthorizationSessionHeader:
+      name: Authorization
+      in: header
+      required: false
+      description: Opaque session token — `Bearer <sid>`.
+      schema:
+        type: string
+    SessionCookie:
+      name: sid
+      in: cookie
+      required: false
+      description: Browser session cookie.
+      schema:
+        type: string
+
   schemas:
     HealthStatus:
       type: object
@@ -34,3 +730,353 @@ components:
       required:
         - status
 
+    AuthUser:
+      type: object
+      required: [id, email, firstName, lastName, profileImageUrl]
+      properties:
+        id:
+          type: string
+        email:
+          type: ["string", "null"]
+        firstName:
+          type: ["string", "null"]
+        lastName:
+          type: ["string", "null"]
+        profileImageUrl:
+          type: ["string", "null"]
+
+    AuthUserEnvelope:
+      type: object
+      required: [user]
+      properties:
+        user:
+          oneOf:
+            - $ref: '#/components/schemas/AuthUser'
+            - type: 'null'
+
+    MobileTokenExchangeRequest:
+      type: object
+      required: [code, code_verifier, redirect_uri, state]
+      properties:
+        code:
+          type: string
+          minLength: 1
+        code_verifier:
+          type: string
+          minLength: 1
+        redirect_uri:
+          type: string
+          minLength: 1
+        state:
+          type: string
+          minLength: 1
+        nonce:
+          type: string
+          minLength: 1
+
+    MobileTokenExchangeSuccess:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+
+    LogoutSuccess:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          const: true
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    Workplace:
+      type: object
+      required: [id, name, inviteCode, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+        inviteCode:
+          type: string
+        requireManagerApproval:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        memberCount:
+          type: ["integer", "null"]
+        myRole:
+          type: ["string", "null"]
+
+    WorkplaceInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        requireManagerApproval:
+          type: boolean
+
+    WorkplaceUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        requireManagerApproval:
+          type: boolean
+
+    WorkplaceMember:
+      type: object
+      required: [id, workplaceId, userId, role, joinedAt]
+      properties:
+        id:
+          type: integer
+        workplaceId:
+          type: integer
+        userId:
+          type: string
+        role:
+          type: string
+          enum: [manager, worker]
+        joinedAt:
+          type: string
+          format: date-time
+        firstName:
+          type: ["string", "null"]
+        lastName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        profileImageUrl:
+          type: ["string", "null"]
+
+    MemberRoleUpdate:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [manager, worker]
+
+    InviteCode:
+      type: object
+      required: [inviteCode]
+      properties:
+        inviteCode:
+          type: string
+
+    JoinWorkplaceInput:
+      type: object
+      required: [inviteCode]
+      properties:
+        inviteCode:
+          type: string
+          minLength: 1
+
+    Shift:
+      type: object
+      required: [id, workplaceId, userId, date, startTime, endTime, role, status, createdAt]
+      properties:
+        id:
+          type: integer
+        workplaceId:
+          type: integer
+        userId:
+          type: ["string", "null"]
+        date:
+          type: string
+          format: date
+        startTime:
+          type: string
+        endTime:
+          type: string
+        role:
+          type: string
+        status:
+          type: string
+          enum: [scheduled, open, filled]
+        notes:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        assignedUserName:
+          type: ["string", "null"]
+        assignedUserImage:
+          type: ["string", "null"]
+
+    ShiftInput:
+      type: object
+      required: [workplaceId, date, startTime, endTime, role]
+      properties:
+        workplaceId:
+          type: integer
+        userId:
+          type: ["string", "null"]
+        date:
+          type: string
+          format: date
+        startTime:
+          type: string
+        endTime:
+          type: string
+        role:
+          type: string
+        notes:
+          type: string
+
+    ShiftUpdate:
+      type: object
+      properties:
+        userId:
+          type: ["string", "null"]
+        date:
+          type: string
+          format: date
+        startTime:
+          type: string
+        endTime:
+          type: string
+        role:
+          type: string
+        status:
+          type: string
+          enum: [scheduled, open, filled]
+        notes:
+          type: ["string", "null"]
+
+    SwapRequest:
+      type: object
+      required: [id, workplaceId, shiftId, requesterId, type, status, createdAt]
+      properties:
+        id:
+          type: integer
+        workplaceId:
+          type: integer
+        shiftId:
+          type: integer
+        requesterId:
+          type: string
+        claimantId:
+          type: ["string", "null"]
+        targetShiftId:
+          type: ["integer", "null"]
+        type:
+          type: string
+          enum: [drop, swap]
+        status:
+          type: string
+          enum: [pending, claimed, approved, denied, cancelled]
+        reason:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        shift:
+          $ref: "#/components/schemas/Shift"
+        requesterName:
+          type: ["string", "null"]
+        claimantName:
+          type: ["string", "null"]
+
+    SwapRequestInput:
+      type: object
+      required: [shiftId, workplaceId, type]
+      properties:
+        shiftId:
+          type: integer
+        workplaceId:
+          type: integer
+        targetShiftId:
+          type: ["integer", "null"]
+        type:
+          type: string
+          enum: [drop, swap]
+        reason:
+          type: string
+
+    DashboardSummary:
+      type: object
+      required: [upcomingShifts, pendingSwapRequests, openShiftsCount, teamSize, myShiftsThisWeek]
+      properties:
+        upcomingShifts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Shift"
+        pendingSwapRequests:
+          type: array
+          items:
+            $ref: "#/components/schemas/SwapRequest"
+        openShiftsCount:
+          type: integer
+        teamSize:
+          type: integer
+        myShiftsThisWeek:
+          type: integer
+        pendingApprovalsCount:
+          type: integer
+
+    MemberSchedule:
+      type: object
+      required: [member, shifts]
+      properties:
+        member:
+          $ref: "#/components/schemas/WorkplaceMember"
+        shifts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Shift"
+
+    ActivityItem:
+      type: object
+      required: [id, type, description, createdAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        description:
+          type: string
+        actorName:
+          type: ["string", "null"]
+        actorImage:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    Notification:
+      type: object
+      required: [id, userId, type, message, isRead, createdAt]
+      properties:
+        id:
+          type: integer
+        userId:
+          type: string
+        type:
+          type: string
+        message:
+          type: string
+        isRead:
+          type: boolean
+        relatedId:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+          format: date-time

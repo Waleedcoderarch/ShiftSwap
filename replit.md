@@ -1,6 +1,6 @@
-# [Project name]
+# ShiftSwap
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A full-stack shift swap and scheduling web app for hourly workers — restaurants, retail, and small teams. Workers can view their schedule, request shift swaps, claim open shifts, and get notified of changes. Managers can build schedules, approve swaps, and manage team members.
 
 ## Run & Operate
 
@@ -14,7 +14,9 @@ _Replace the heading above with the project's name, and this line with one sente
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
+- Frontend: React + Vite, Tailwind CSS, shadcn/ui, wouter (routing), TanStack Query
 - API: Express 5
+- Auth: Replit Auth (OIDC via `openid-client`)
 - DB: PostgreSQL + Drizzle ORM
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
@@ -22,15 +24,28 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `lib/api-spec/openapi.yaml` — API contract (source of truth)
+- `lib/db/src/schema/` — DB schema (auth.ts, workplaces.ts, shifts.ts, swapRequests.ts, notifications.ts)
+- `lib/api-zod/src/generated/` — Zod validation schemas (generated)
+- `lib/api-client-react/src/generated/` — React Query hooks (generated)
+- `lib/replit-auth-web/` — shared `useAuth` hook for the frontend
+- `artifacts/api-server/src/routes/` — Express route handlers
+- `artifacts/shiftswap/src/pages/` — React page components
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Contract-first: OpenAPI spec drives both Zod validation (server) and React Query hooks (client)
+- Replit Auth OIDC — sessions stored in PostgreSQL `sessions` table (not JWT)
+- Roles: `manager` and `worker` per workplace — stored in `workplace_members.role`
+- Open shifts: created either by managers (no userId) or by swap requests (userId set, status → "open")
+- Claiming open shifts requires finding the associated swap request and calling the claim endpoint
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- **Workers** see their upcoming shifts, request swaps/giveaways, claim open shifts
+- **Managers** see the full team schedule, create shifts, approve/deny swap requests, manage members
+- **Workplaces** are joined via 6-character invite codes; a user can belong to multiple workplaces
+- **Notifications** are created server-side on swap events (claimed, approved, denied)
 
 ## User preferences
 
@@ -38,8 +53,12 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Always run `pnpm --filter @workspace/api-spec run codegen` after changing `openapi.yaml` before touching frontend or validation code
+- Run `pnpm run typecheck:libs` after any change to `lib/*` packages before checking leaf artifacts
+- The `@import` in `index.css` for Google Fonts must come before `@tailwind` directives
+- API server needs a restart (workflow) after route changes to recompile with esbuild
 
 ## Pointers
 
 - See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- See the `replit-auth` skill for auth flow and session management details
